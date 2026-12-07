@@ -213,10 +213,9 @@
 </head>
 <body>
   <div class="container">
-    <!-- Left Column: Live Call & Notes -->
     <div class="card">
       <h1>AI English Voice Tutor</h1>
-      <p class="subtitle">Practice spoken English, get gentle corrections, and log sessions to Supabase.</p>
+      <p class="subtitle">Live two-way spoken English practice with Gemini Live and Supabase session logs.</p>
 
       <div class="orb-box">
         <div id="statusOrb" class="orb"></div>
@@ -236,18 +235,20 @@
       <label for="correctionsInput">Grammar & Pronunciation Corrections</label>
       <textarea id="correctionsInput" placeholder="e.g., Say 'I have been working here' instead of 'I am working here since...'"></textarea>
 
-      <label>Live Activity & Prompts</label>
+      <label>Live Activity & Tutor Transcript</label>
       <div id="activityLog" class="log">
-        <div class="log-item">Ready. Enter your Gemini API key and Supabase credentials to begin.</div>
+        <div class="log-item">Ready. Enter your Gemini API key and click Start Call.</div>
       </div>
     </div>
 
-    <!-- Right Column: Config & Supabase History -->
     <div class="card">
       <h2>Settings & Backend</h2>
 
       <label for="geminiKey">Gemini API Key</label>
       <input id="geminiKey" type="password" placeholder="AIza..." />
+
+      <label for="modelInput">Live Model</label>
+      <input id="modelInput" type="text" value="models/gemini-2.5-flash-native-audio-preview-12-2025" />
 
       <label for="modeSelect">Tutor Mode</label>
       <select id="modeSelect">
@@ -289,7 +290,13 @@
     let isCallActive = false;
     let secondsElapsed = 0;
     let timerInterval = null;
+
+    let ws = null;
     let micStream = null;
+    let inputAudioCtx = null;
+    let outputAudioCtx = null;
+    let audioProcessor = null;
+    let nextPlayTime = 0;
 
     const statusOrb = document.getElementById("statusOrb");
     const statusText = document.getElementById("statusText");
@@ -320,47 +327,235 @@
       return `You are a friendly, patient English speaking tutor in "${mode}" mode. Speak in clear, natural English using short 2-3 sentence turns. Gently correct major grammar or pronunciation errors, give a better phrasing example, and ask one follow-up question to keep the conversation flowing.`;
     }
 
+    function floatTo16BitPCM(float32Array) {
+      const pcm16 = new Int16Array(float32Array.length);
+      for (let i = 0; i < float32Array.length; i++) {
+        const s = Math.max(-1, Math.min(1, float32Array[i]));
+        pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+      }
+      return pcm16.buffer;
+    }
+
+    function arrayBufferToBase64(buffer) {
+      const bytes = new Uint8Array(buffer);
+      let binary = "";
+      for (let i = 0; i < bytes.byteLength; i++) {
+        binary += String.fromCharCode(bytes[i]);
+      }
+      return btoa(binary);
+    }
+
+    function base64ToFloat32PCM(base64) {
+      const binary = atob(base64);
+      const len = binary.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      const int16 = new Int16Array(bytes.buffer);
+      const float32 = new Float32Array(int16.length);
+      for (let i = 0; i < int16.length; i++) {
+        float32[i] = int16[i] / 32768;
+      }
+      return float32;
+    }
+
+    function playPcm24kAudio(base64Pcm) {
+      if (!outputAudioCtx) return;
+      const samples = base64ToFloat32PCM(base64Pcm);
+      if (!samples.length) return;
+
+      const audioBuffer = outputAudioCtx.createBuffer(1, samples.length, 24000);
+      audioBuffer.getChannelData(0).set(samples);
+
+      const source = outputAudioCtx.createBufferSource();
+      source.buffer = audioBuffer;
+      source.connect(outputAudioCtx.destination);
+
+      const now = outputAudioCtx.currentTime;
+      if (nextPlayTime < now) {
+        nextPlayTime = now + 0.03;
+      }
+      source.start(nextPlayTime);
+      nextPlayTime += audioBuffer.duration;
+    }
+
+    async function startMicrophoneStreaming() {
+      micStream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          sampleRate: 16000,
+          echoCancellation: true,
+          noiseSuppression: true
+        }
+      });
+
+      inputAudioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+      const source = inputAudioCtx.createMediaStreamSource(micStream);
+      audioProcessor = inputAudioCtx.createScriptProcessor(4096, 1, 1);
+
+      audioProcessor.onaudioprocess = (event) => {
+        if (!isCallActive || !ws || ws.readyState !== WebSocket.OPEN) return;
+        const inputData = event.inputBuffer.getChannelData(0);
+        const pcmBuffer = floatTo16BitPCM(inputData);
+        const base64Audio = arrayBufferToBase64(pcmBuffer);
+
+        ws.send(JSON.stringify({
+          realtimeInput: {
+            mediaChunks: [
+              {
+                mimeType: "audio/pcm;rate=16000",
+                data: base64Audio
+              }
+            ]
+          }
+        }));
+      };
+
+      source.connect(audioProcessor);
+      audioProcessor.connect(inputAudioCtx.destination);
+    }
+
+    function stopCallCleanup() {
+      isCallActive = false;
+      clearInterval(timerInterval);
+
+      if (audioProcessor) {
+        audioProcessor.disconnect();
+        audioProcessor = null;
+      }
+      if (inputAudioCtx) {
+        inputAudioCtx.close().catch(() => {});
+        inputAudioCtx = null;
+      }
+      if (outputAudioCtx) {
+        outputAudioCtx.close().catch(() => {});
+        outputAudioCtx = null;
+      }
+      if (micStream) {
+        micStream.getTracks().forEach((track) => track.stop());
+        micStream = null;
+      }
+      if (ws) {
+        try { ws.close(); } catch (_) {}
+        ws = null;
+      }
+
+      nextPlayTime = 0;
+      statusOrb.classList.remove("active");
+      statusText.textContent = "Disconnected";
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+    }
+
     startBtn.addEventListener("click", async () => {
       const apiKey = document.getElementById("geminiKey").value.trim();
+      const model = document.getElementById("modelInput").value.trim();
+      const voiceName = document.getElementById("voiceSelect").value;
+
       if (!apiKey) {
         logEvent("Please enter your Gemini API Key first.");
         return;
       }
 
       try {
-        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stopCallCleanup();
         isCallActive = true;
         secondsElapsed = 0;
         timerText.textContent = formatTime(0);
         statusOrb.classList.add("active");
-        statusText.textContent = `Connected (${document.getElementById("modeSelect").value})`;
+        statusText.textContent = "Connecting to Gemini Live...";
         startBtn.disabled = true;
         stopBtn.disabled = false;
 
-        timerInterval = setInterval(() => {
-          secondsElapsed += 1;
-          timerText.textContent = formatTime(secondsElapsed);
-        }, 1000);
+        outputAudioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+        await outputAudioCtx.resume();
 
-        logEvent(`Microphone active. Tutor instruction prepared for ${document.getElementById("voiceSelect").value} voice.`);
-        logEvent("System Prompt: " + getSystemInstruction());
+        const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(apiKey)}`;
+        ws = new WebSocket(wsUrl);
+
+        ws.onopen = async () => {
+          statusText.textContent = `Live (${document.getElementById("modeSelect").value})`;
+          timerInterval = setInterval(() => {
+            secondsElapsed += 1;
+            timerText.textContent = formatTime(secondsElapsed);
+          }, 1000);
+
+          const setupMsg = {
+            setup: {
+              model: model,
+              generationConfig: {
+                responseModalities: ["AUDIO"],
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: {
+                      voiceName: voiceName
+                    }
+                  }
+                }
+              },
+              systemInstruction: {
+                parts: [{ text: getSystemInstruction() }]
+              }
+            }
+          };
+
+          ws.send(JSON.stringify(setupMsg));
+          await startMicrophoneStreaming();
+          logEvent(`Connected with voice "${voiceName}". Start speaking in English!`);
+
+          ws.send(JSON.stringify({
+            clientContent: {
+              turns: [
+                {
+                  role: "user",
+                  parts: [{ text: "Hello! Please greet me briefly and ask your first English practice question." }]
+                }
+              ],
+              turnComplete: true
+            }
+          }));
+        };
+
+        ws.onmessage = async (event) => {
+          let rawText = "";
+          if (typeof event.data === "string") {
+            rawText = event.data;
+          } else if (event.data instanceof Blob) {
+            rawText = await event.data.text();
+          }
+
+          if (!rawText) return;
+          const msg = JSON.parse(rawText);
+
+          const parts = msg?.serverContent?.modelTurn?.parts || [];
+          for (const part of parts) {
+            if (part.inlineData && part.inlineData.mimeType?.startsWith("audio/pcm")) {
+              playPcm24kAudio(part.inlineData.data);
+            }
+            if (part.text) {
+              logEvent("Tutor: " + part.text);
+            }
+          }
+        };
+
+        ws.onerror = () => {
+          logEvent("WebSocket connection error. Check your Gemini API key or model name.");
+        };
+
+        ws.onclose = (ev) => {
+          logEvent(`Connection closed (code ${ev.code}).`);
+          stopCallCleanup();
+        };
       } catch (err) {
-        logEvent("Microphone access denied or unavailable: " + err.message);
+        logEvent("Failed to start call: " + err.message);
+        stopCallCleanup();
       }
     });
 
     stopBtn.addEventListener("click", () => {
-      isCallActive = false;
-      clearInterval(timerInterval);
-      if (micStream) {
-        micStream.getTracks().forEach((track) => track.stop());
-        micStream = null;
-      }
-      statusOrb.classList.remove("active");
-      statusText.textContent = "Call Ended";
-      startBtn.disabled = false;
-      stopBtn.disabled = true;
       logEvent(`Call ended after ${secondsElapsed} seconds.`);
+      stopCallCleanup();
     });
 
     function initSupabase() {
