@@ -94,3 +94,599 @@
     .status {
       font-weight: 600;
       font-size: 0.95rem;
+    }
+
+    .timer {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-top: 4px;
+    }
+
+    .controls {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 11px 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s ease, transform 0.1s ease;
+    }
+
+    button:hover {
+      opacity: 0.92;
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent-2);
+      color: #052e16;
+    }
+
+    .btn-danger {
+      background: var(--danger);
+      color: #fff;
+    }
+
+    .btn-secondary {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+      margin-top: 12px;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 0.92rem;
+    }
+
+    textarea {
+      min-height: 76px;
+      resize: vertical;
+    }
+
+    .log {
+      max-height: 220px;
+      overflow-y: auto;
+      background: #0d1326;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 0.88rem;
+      line-height: 1.5;
+    }
+
+    .log-item {
+      margin-bottom: 8px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .sessions-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 360px;
+      overflow-y: auto;
+      margin-top: 12px;
+    }
+
+    .session-card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 0.86rem;
+    }
+
+    .session-meta {
+      color: var(--accent);
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>AI English Voice Tutor</h1>
+      <p class="subtitle">Low-latency Hindi/Hinglish-to-English voice coach with Indian English support.</p>
+
+      <div class="orb-box">
+        <div id="statusOrb" class="orb"></div>
+        <div id="statusText" class="status">Disconnected</div>
+        <div id="timerText" class="timer">Session Time: 00:00</div>
+      </div>
+
+      <div class="controls">
+        <button id="startBtn" class="btn-primary">Start Call</button>
+        <button id="stopBtn" class="btn-danger" disabled>End Call</button>
+        <button id="saveSessionBtn" class="btn-secondary">Save Session to Supabase</button>
+      </div>
+
+      <label for="summaryInput">Session Topic / Summary</label>
+      <input id="summaryInput" type="text" placeholder="e.g., Hindi to English sentence upgrade practice" />
+
+      <label for="correctionsInput">Grammar & Pronunciation Corrections</label>
+      <textarea id="correctionsInput" placeholder="e.g., Improved 'Mujhe kal meeting mein jaana hai' -> 'I need to attend the meeting tomorrow.'"></textarea>
+
+      <label>Live Activity & Diagnostics</label>
+      <div id="activityLog" class="log">
+        <div class="log-item">Ready. Enter your Gemini API key and click Start Call.</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Settings & Backend</h2>
+
+      <label for="geminiKey">Gemini API Key</label>
+      <input id="geminiKey" type="password" placeholder="AIza..." />
+
+      <label for="modelInput">Live Model</label>
+      <input id="modelInput" type="text" value="models/gemini-2.5-flash-native-audio-preview-12-2025" />
+
+      <label for="modeSelect">Tutor Mode</label>
+      <select id="modeSelect">
+        <option value="Hindi-to-English Coach">Hindi-to-English Coach</option>
+        <option value="Casual Chat">Casual Chat</option>
+        <option value="Job Interview">Job Interview</option>
+        <option value="IELTS Speaking">IELTS Speaking</option>
+      </select>
+
+      <label for="accentSelect">Accent & Language Style</label>
+      <select id="accentSelect">
+        <option value="Indian English (Clear & Friendly)">Indian English (Clear & Friendly)</option>
+        <option value="Indian English (Formal & Professional)">Indian English (Formal & Professional)</option>
+        <option value="Neutral International English">Neutral International English</option>
+      </select>
+
+      <label for="voiceSelect">Voice Name</label>
+      <select id="voiceSelect">
+        <option value="Aoede">Aoede (Indian English Style)</option>
+        <option value="Kore">Kore (Indian English Style)</option>
+        <option value="Puck">Puck</option>
+        <option value="Charon">Charon</option>
+        <option value="Fenrir">Fenrir</option>
+      </select>
+
+      <hr style="border-color: var(--border); margin: 18px 0;" />
+
+      <h3>Supabase Connection</h3>
+      <label for="supabaseUrl">Supabase Project URL</label>
+      <input id="supabaseUrl" type="text" placeholder="https://xyzcompany.supabase.co" />
+
+      <label for="supabaseAnonKey">Supabase Anon Key</label>
+      <input id="supabaseAnonKey" type="password" placeholder="eyJhbGciOi..." />
+
+      <div class="controls" style="margin-top: 14px;">
+        <button id="connectDbBtn" class="btn-secondary">Connect & Load History</button>
+      </div>
+
+      <div id="sessionsList" class="sessions-list">
+        <div class="muted">No Supabase sessions loaded yet.</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let supabaseClient = null;
+    let isCallActive = false;
+    let secondsElapsed = 0;
+    let timerInterval = null;
+
+    let ws = null;
+    let micStream = null;
+    let inputAudioCtx = null;
+    let outputAudioCtx = null;
+    let audioProcessor = null;
+    let silentGain = null;
+    let nextPlayTime = 0;
+
+    const statusOrb = document.getElementById("statusOrb");
+    const statusText = document.getElementById("statusText");
+    const timerText = document.getElementById("timerText");
+    const activityLog = document.getElementById("activityLog");
+    const sessionsList = document.getElementById("sessionsList");
+
+    const startBtn = document.getElementById("startBtn");
+    const stopBtn = document.getElementById("stopBtn");
+    const saveSessionBtn = document.getElementById("saveSessionBtn");
+    const connectDbBtn = document.getElementById("connectDbBtn");
+
+    function logEvent(message) {
+      const div = document.createElement("div");
+      div.className = "log-item";
+      div.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+      activityLog.prepend(div);
+    }
+
+    function formatTime(sec) {
+      const mins = String(Math.floor(sec / 60)).padStart(2, "0");
+      const rem = String(sec % 60).padStart(2, "0");
+      return `Session Time: ${mins}:${rem}`;
+    }
+
+    function getSystemInstruction() {
+      const mode = document.getElementById("modeSelect").value;
+      const accent = document.getElementById("accentSelect").value;
+      return `You are a friendly, patient English speaking tutor for an Indian learner in "${mode}" mode.
+Target accent and delivery: ${accent}.
+Rules:
+1. Understand the student even if they speak in Hindi, Hinglish, or broken English.
+2. When the student speaks in Hindi or Hinglish, acknowledge their meaning naturally and give a clear, enhanced English version they can speak.
+3. Keep spoken turns concise (1 to 3 short sentences) so response latency stays very low, and end with one quick question.`;
+    }
+
+    function downsampleTo16k(float32Array, inputSampleRate) {
+      if (!inputSampleRate || inputSampleRate === 16000) {
+        return float32Array;
+      }
+      const ratio = inputSampleRate / 16000;
+      const newLength = Math.round(float32Array.length / ratio);
+      const result = new Float32Array(newLength);
+      let offsetResult = 0;
+      let offsetBuffer = 0;
+      while (offsetResult < result.length) {
+        const nextOffsetBuffer = Math.round((offsetResult + 1) * ratio);
+        let accum = 0;
+        let count = 0;
+        for (let i = offsetBuffer; i < nextOffsetBuffer && i < float32Array.length; i++) {
+          accum += float32Array[i];
+          count++;
+        }
+        result[offsetResult] = count > 0 ? accum / count : 0;
+        offsetResult++;
+        offsetBuffer = nextOffsetBuffer;
+      }
+      return result;
+    }
+
+    function floatTo16BitPCM(float32Array) {
+      const pcm16 = new Int16Array(float32Array.length);
+      for (let i = 0; i < float32Array.length; i++) {
+        const s = Math.max(-1, Math.min(1, float32Array[i]));
+        pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+      }
+      return pcm16.buffer;
+    }
+
+    function arrayBufferToBase64(buffer) {
+      const bytes = new Uint8Array(buffer);
+      let binary = "";
+      for (let i = 0; i < bytes.byteLength; i++) {
+        binary += String.fromCharCode(bytes[i]);
+      }
+      return btoa(binary);
+    }
+
+    function base64ToFloat32PCM(base64) {
+      const binary = atob(base64);
+      const len = binary.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      const int16 = new Int16Array(bytes.buffer);
+      const float32 = new Float32Array(int16.length);
+      for (let i = 0; i < int16.length; i++) {
+        float32[i] = int16[i] / 32768;
+      }
+      return float32;
+    }
+
+    function playPcm24kAudio(base64Pcm) {
+      if (!outputAudioCtx) return;
+      const samples = base64ToFloat32PCM(base64Pcm);
+      if (!samples.length) return;
+
+      const audioBuffer = outputAudioCtx.createBuffer(1, samples.length, 24000);
+      audioBuffer.getChannelData(0).set(samples);
+
+      const source = outputAudioCtx.createBufferSource();
+      source.buffer = audioBuffer;
+      source.connect(outputAudioCtx.destination);
+
+      const now = outputAudioCtx.currentTime;
+      if (nextPlayTime < now + 0.01) {
+        nextPlayTime = now + 0.01;
+      }
+      source.start(nextPlayTime);
+      nextPlayTime += audioBuffer.duration;
+    }
+
+    async function startMicrophoneStreaming() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error("Microphone API requires HTTPS or localhost.");
+      }
+
+      micStream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true
+        }
+      });
+
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      inputAudioCtx = new AudioCtx();
+      await inputAudioCtx.resume();
+
+      const source = inputAudioCtx.createMediaStreamSource(micStream);
+      audioProcessor = inputAudioCtx.createScriptProcessor(1024, 1, 1);
+      silentGain = inputAudioCtx.createGain();
+      silentGain.gain.value = 0;
+
+      audioProcessor.onaudioprocess = (event) => {
+        if (!isCallActive || !ws || ws.readyState !== WebSocket.OPEN) return;
+        const inputData = event.inputBuffer.getChannelData(0);
+        const pcm16k = downsampleTo16k(inputData, inputAudioCtx.sampleRate);
+        const pcmBuffer = floatTo16BitPCM(pcm16k);
+        const base64Audio = arrayBufferToBase64(pcmBuffer);
+
+        ws.send(JSON.stringify({
+          realtimeInput: {
+            mediaChunks: [
+              {
+                mimeType: "audio/pcm;rate=16000",
+                data: base64Audio
+              }
+            ]
+          }
+        }));
+      };
+
+      source.connect(audioProcessor);
+      audioProcessor.connect(silentGain);
+      silentGain.connect(inputAudioCtx.destination);
+    }
+
+    function stopCallCleanup() {
+      isCallActive = false;
+      clearInterval(timerInterval);
+
+      if (audioProcessor) {
+        audioProcessor.disconnect();
+        audioProcessor.onaudioprocess = null;
+        audioProcessor = null;
+      }
+      if (silentGain) {
+        silentGain.disconnect();
+        silentGain = null;
+      }
+      if (inputAudioCtx) {
+        inputAudioCtx.close().catch(() => {});
+        inputAudioCtx = null;
+      }
+      if (outputAudioCtx) {
+        outputAudioCtx.close().catch(() => {});
+        outputAudioCtx = null;
+      }
+      if (micStream) {
+        micStream.getTracks().forEach((track) => track.stop());
+        micStream = null;
+      }
+      if (ws) {
+        try {
+          ws.onclose = null;
+          ws.onerror = null;
+          ws.close();
+        } catch (_) {}
+        ws = null;
+      }
+
+      nextPlayTime = 0;
+      statusOrb.classList.remove("active");
+      statusText.textContent = "Disconnected";
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+    }
+
+    startBtn.addEventListener("click", async () => {
+      const apiKey = document.getElementById("geminiKey").value.trim();
+      const rawModel = document.getElementById("modelInput").value.trim();
+      const model = rawModel.startsWith("models/") ? rawModel : `models/${rawModel}`;
+      const voiceName = document.getElementById("voiceSelect").value;
+
+      if (!apiKey) {
+        logEvent("Error: Please enter your Gemini API Key first.");
+        return;
+      }
+
+      try {
+        stopCallCleanup();
+        isCallActive = true;
+        secondsElapsed = 0;
+        timerText.textContent = formatTime(0);
+        statusOrb.classList.add("active");
+        statusText.textContent = "Starting Mic & Socket...";
+        startBtn.disabled = true;
+        stopBtn.disabled = false;
+
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        outputAudioCtx = new AudioCtx({ sampleRate: 24000 });
+        await outputAudioCtx.resume();
+
+        await startMicrophoneStreaming();
+
+        const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(apiKey)}`;
+        ws = new WebSocket(wsUrl);
+
+        ws.onopen = () => {
+          statusText.textContent = `Live (${document.getElementById("modeSelect").value})`;
+          timerInterval = setInterval(() => {
+            secondsElapsed += 1;
+            timerText.textContent = formatTime(secondsElapsed);
+          }, 1000);
+
+          ws.send(JSON.stringify({
+            setup: {
+              model: model,
+              generationConfig: {
+                responseModalities: ["AUDIO"],
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: {
+                      voiceName: voiceName
+                    }
+                  }
+                }
+              },
+              systemInstruction: {
+                parts: [{ text: getSystemInstruction() }]
+              }
+            }
+          }));
+
+          logEvent(`Connected low-latency stream (${voiceName}). Start speaking in Hindi or English!`);
+        };
+
+        ws.onmessage = async (event) => {
+          let rawText = "";
+          if (typeof event.data === "string") {
+            rawText = event.data;
+          } else if (event.data instanceof Blob) {
+            rawText = await event.data.text();
+          }
+
+          if (!rawText) return;
+          const msg = JSON.parse(rawText);
+
+          if (msg?.serverContent?.interrupted) {
+            nextPlayTime = outputAudioCtx ? outputAudioCtx.currentTime : 0;
+            return;
+          }
+
+          const parts = msg?.serverContent?.modelTurn?.parts || [];
+          for (const part of parts) {
+            if (part.inlineData && part.inlineData.mimeType?.startsWith("audio/pcm")) {
+              playPcm24kAudio(part.inlineData.data);
+            }
+            if (part.text) {
+              logEvent("Tutor: " + part.text);
+            }
+          }
+        };
+
+        ws.onerror = () => {
+          logEvent("WebSocket error occurred. Check API key, model name, or network.");
+        };
+
+        ws.onclose = (ev) => {
+          const reason = ev.reason ? ` - ${ev.reason}` : "";
+          logEvent(`Call closed (code ${ev.code}${reason}). If code 1007/1008/1011, verify API key & Live Model.`);
+          stopCallCleanup();
+        };
+      } catch (err) {
+        logEvent("Failed to start call: " + err.message);
+        stopCallCleanup();
+      }
+    });
+
+    stopBtn.addEventListener("click", () => {
+      logEvent(`Call ended after ${secondsElapsed} seconds.`);
+      stopCallCleanup();
+    });
+
+    function initSupabase() {
+      const url = document.getElementById("supabaseUrl").value.trim();
+      const key = document.getElementById("supabaseAnonKey").value.trim();
+      if (!url || !key || !window.supabase) {
+        logEvent("Enter both Supabase URL and Anon Key.");
+        return null;
+      }
+      supabaseClient = window.supabase.createClient(url, key);
+      return supabaseClient;
+    }
+
+    async function loadSessions() {
+      const client = supabaseClient || initSupabase();
+      if (!client) return;
+
+      const { data, error } = await client
+        .from("tutor_sessions")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(10);
+
+      if (error) {
+        logEvent("Error loading sessions: " + error.message);
+        return;
+      }
+
+      if (!data || data.length === 0) {
+        sessionsList.innerHTML = '<div class="muted">No saved sessions found.</div>';
+        return;
+      }
+
+      sessionsList.innerHTML = data
+        .map(
+          (row) => `
+          <div class="session-card">
+            <div class="session-meta">${row.mode} • ${row.voice} • ${row.duration_seconds}s</div>
+            <div><strong>Topic:</strong> ${row.summary || "General Practice"}</div>
+            <div class="muted"><strong>Corrections:</strong> ${row.corrections || "None noted"}</div>
+          </div>
+        `
+        )
+        .join("");
+
+      logEvent(`Loaded ${data.length} session(s) from Supabase.`);
+    }
+
+    connectDbBtn.addEventListener("click", loadSessions);
+
+    saveSessionBtn.addEventListener("click", async () => {
+      const client = supabaseClient || initSupabase();
+      if (!client) return;
+
+      const payload = {
+        mode: document.getElementById("modeSelect").value,
+        voice: document.getElementById("voiceSelect").value,
+        duration_seconds: secondsElapsed,
+        summary: document.getElementById("summaryInput").value.trim(),
+        corrections: document.getElementById("correctionsInput").value.trim()
+      };
+
+      const { error } = await client.from("tutor_sessions").insert([payload]);
+      if (error) {
+        logEvent("Failed to save session: " + error.message);
+        return;
+      }
+
+      logEvent("Session saved to Supabase.");
+      await loadSessions();
+    });
+  </script>
+</body>
+</html>
