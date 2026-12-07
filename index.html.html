@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AI English Voice Tutor</title>
+  <title>AI English Voice Tutor (Hindi to English + Indian Accent)</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
@@ -215,7 +215,7 @@
   <div class="container">
     <div class="card">
       <h1>AI English Voice Tutor</h1>
-      <p class="subtitle">Live two-way spoken English practice with Gemini Live and Supabase session logs.</p>
+      <p class="subtitle">Speak in Hindi, Hinglish, or English — get natural English upgrades with Indian English support.</p>
 
       <div class="orb-box">
         <div id="statusOrb" class="orb"></div>
@@ -230,10 +230,10 @@
       </div>
 
       <label for="summaryInput">Session Topic / Summary</label>
-      <input id="summaryInput" type="text" placeholder="e.g., Job interview introduction practice" />
+      <input id="summaryInput" type="text" placeholder="e.g., Hindi to English sentence upgrade practice" />
 
       <label for="correctionsInput">Grammar & Pronunciation Corrections</label>
-      <textarea id="correctionsInput" placeholder="e.g., Say 'I have been working here' instead of 'I am working here since...'"></textarea>
+      <textarea id="correctionsInput" placeholder="e.g., Improved 'Mujhe kal meeting mein jaana hai' -> 'I need to attend the meeting tomorrow.'"></textarea>
 
       <label>Live Activity & Tutor Transcript</label>
       <div id="activityLog" class="log">
@@ -252,17 +252,25 @@
 
       <label for="modeSelect">Tutor Mode</label>
       <select id="modeSelect">
+        <option value="Hindi-to-English Coach">Hindi-to-English Coach</option>
         <option value="Casual Chat">Casual Chat</option>
         <option value="Job Interview">Job Interview</option>
         <option value="IELTS Speaking">IELTS Speaking</option>
       </select>
 
+      <label for="accentSelect">Accent & Language Style</label>
+      <select id="accentSelect">
+        <option value="Indian English (Clear & Friendly)">Indian English (Clear & Friendly)</option>
+        <option value="Indian English (Formal & Professional)">Indian English (Formal & Professional)</option>
+        <option value="Neutral International English">Neutral International English</option>
+      </select>
+
       <label for="voiceSelect">Voice Name</label>
       <select id="voiceSelect">
-        <option value="Aoede">Aoede</option>
+        <option value="Aoede">Aoede (Indian English Style)</option>
+        <option value="Kore">Kore (Indian English Style)</option>
         <option value="Puck">Puck</option>
         <option value="Charon">Charon</option>
-        <option value="Kore">Kore</option>
         <option value="Fenrir">Fenrir</option>
       </select>
 
@@ -324,7 +332,14 @@
 
     function getSystemInstruction() {
       const mode = document.getElementById("modeSelect").value;
-      return `You are a friendly, patient English speaking tutor in "${mode}" mode. Speak in clear, natural English using short 2-3 sentence turns. Gently correct major grammar or pronunciation errors, give a better phrasing example, and ask one follow-up question to keep the conversation flowing.`;
+      const accent = document.getElementById("accentSelect").value;
+      return `You are a friendly, patient English speaking tutor for an Indian learner in "${mode}" mode.
+Target accent and delivery: ${accent}.
+Rules:
+1. Understand the student even if they speak in Hindi, Hinglish, or broken English.
+2. When the student speaks in Hindi or Hinglish, first acknowledge their meaning naturally, then give a clear, enhanced English version they can say (and briefly explain key phrasing in simple Hindi/English if helpful).
+3. When the student speaks in English, gently improve grammar, vocabulary, or natural phrasing without sounding harsh.
+4. Keep spoken turns concise (2 to 4 short sentences) so real-time voice conversation feels smooth, and end with an engaging follow-up question.`;
     }
 
     function floatTo16BitPCM(float32Array) {
@@ -394,239 +409,4 @@
       const source = inputAudioCtx.createMediaStreamSource(micStream);
       audioProcessor = inputAudioCtx.createScriptProcessor(4096, 1, 1);
 
-      audioProcessor.onaudioprocess = (event) => {
-        if (!isCallActive || !ws || ws.readyState !== WebSocket.OPEN) return;
-        const inputData = event.inputBuffer.getChannelData(0);
-        const pcmBuffer = floatTo16BitPCM(inputData);
-        const base64Audio = arrayBufferToBase64(pcmBuffer);
-
-        ws.send(JSON.stringify({
-          realtimeInput: {
-            mediaChunks: [
-              {
-                mimeType: "audio/pcm;rate=16000",
-                data: base64Audio
-              }
-            ]
-          }
-        }));
-      };
-
-      source.connect(audioProcessor);
-      audioProcessor.connect(inputAudioCtx.destination);
-    }
-
-    function stopCallCleanup() {
-      isCallActive = false;
-      clearInterval(timerInterval);
-
-      if (audioProcessor) {
-        audioProcessor.disconnect();
-        audioProcessor = null;
-      }
-      if (inputAudioCtx) {
-        inputAudioCtx.close().catch(() => {});
-        inputAudioCtx = null;
-      }
-      if (outputAudioCtx) {
-        outputAudioCtx.close().catch(() => {});
-        outputAudioCtx = null;
-      }
-      if (micStream) {
-        micStream.getTracks().forEach((track) => track.stop());
-        micStream = null;
-      }
-      if (ws) {
-        try { ws.close(); } catch (_) {}
-        ws = null;
-      }
-
-      nextPlayTime = 0;
-      statusOrb.classList.remove("active");
-      statusText.textContent = "Disconnected";
-      startBtn.disabled = false;
-      stopBtn.disabled = true;
-    }
-
-    startBtn.addEventListener("click", async () => {
-      const apiKey = document.getElementById("geminiKey").value.trim();
-      const model = document.getElementById("modelInput").value.trim();
-      const voiceName = document.getElementById("voiceSelect").value;
-
-      if (!apiKey) {
-        logEvent("Please enter your Gemini API Key first.");
-        return;
-      }
-
-      try {
-        stopCallCleanup();
-        isCallActive = true;
-        secondsElapsed = 0;
-        timerText.textContent = formatTime(0);
-        statusOrb.classList.add("active");
-        statusText.textContent = "Connecting to Gemini Live...";
-        startBtn.disabled = true;
-        stopBtn.disabled = false;
-
-        outputAudioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
-        await outputAudioCtx.resume();
-
-        const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(apiKey)}`;
-        ws = new WebSocket(wsUrl);
-
-        ws.onopen = async () => {
-          statusText.textContent = `Live (${document.getElementById("modeSelect").value})`;
-          timerInterval = setInterval(() => {
-            secondsElapsed += 1;
-            timerText.textContent = formatTime(secondsElapsed);
-          }, 1000);
-
-          const setupMsg = {
-            setup: {
-              model: model,
-              generationConfig: {
-                responseModalities: ["AUDIO"],
-                speechConfig: {
-                  voiceConfig: {
-                    prebuiltVoiceConfig: {
-                      voiceName: voiceName
-                    }
-                  }
-                }
-              },
-              systemInstruction: {
-                parts: [{ text: getSystemInstruction() }]
-              }
-            }
-          };
-
-          ws.send(JSON.stringify(setupMsg));
-          await startMicrophoneStreaming();
-          logEvent(`Connected with voice "${voiceName}". Start speaking in English!`);
-
-          ws.send(JSON.stringify({
-            clientContent: {
-              turns: [
-                {
-                  role: "user",
-                  parts: [{ text: "Hello! Please greet me briefly and ask your first English practice question." }]
-                }
-              ],
-              turnComplete: true
-            }
-          }));
-        };
-
-        ws.onmessage = async (event) => {
-          let rawText = "";
-          if (typeof event.data === "string") {
-            rawText = event.data;
-          } else if (event.data instanceof Blob) {
-            rawText = await event.data.text();
-          }
-
-          if (!rawText) return;
-          const msg = JSON.parse(rawText);
-
-          const parts = msg?.serverContent?.modelTurn?.parts || [];
-          for (const part of parts) {
-            if (part.inlineData && part.inlineData.mimeType?.startsWith("audio/pcm")) {
-              playPcm24kAudio(part.inlineData.data);
-            }
-            if (part.text) {
-              logEvent("Tutor: " + part.text);
-            }
-          }
-        };
-
-        ws.onerror = () => {
-          logEvent("WebSocket connection error. Check your Gemini API key or model name.");
-        };
-
-        ws.onclose = (ev) => {
-          logEvent(`Connection closed (code ${ev.code}).`);
-          stopCallCleanup();
-        };
-      } catch (err) {
-        logEvent("Failed to start call: " + err.message);
-        stopCallCleanup();
-      }
-    });
-
-    stopBtn.addEventListener("click", () => {
-      logEvent(`Call ended after ${secondsElapsed} seconds.`);
-      stopCallCleanup();
-    });
-
-    function initSupabase() {
-      const url = document.getElementById("supabaseUrl").value.trim();
-      const key = document.getElementById("supabaseAnonKey").value.trim();
-      if (!url || !key || !window.supabase) {
-        logEvent("Enter both Supabase URL and Anon Key.");
-        return null;
-      }
-      supabaseClient = window.supabase.createClient(url, key);
-      return supabaseClient;
-    }
-
-    async function loadSessions() {
-      const client = supabaseClient || initSupabase();
-      if (!client) return;
-
-      const { data, error } = await client
-        .from("tutor_sessions")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(10);
-
-      if (error) {
-        logEvent("Error loading sessions: " + error.message);
-        return;
-      }
-
-      if (!data || data.length === 0) {
-        sessionsList.innerHTML = '<div class="muted">No saved sessions found.</div>';
-        return;
-      }
-
-      sessionsList.innerHTML = data
-        .map(
-          (row) => `
-          <div class="session-card">
-            <div class="session-meta">${row.mode} • ${row.voice} • ${row.duration_seconds}s</div>
-            <div><strong>Topic:</strong> ${row.summary || "General Practice"}</div>
-            <div class="muted"><strong>Corrections:</strong> ${row.corrections || "None noted"}</div>
-          </div>
-        `
-        )
-        .join("");
-
-      logEvent(`Loaded ${data.length} session(s) from Supabase.`);
-    }
-
-    connectDbBtn.addEventListener("click", loadSessions);
-
-    saveSessionBtn.addEventListener("click", async () => {
-      const client = supabaseClient || initSupabase();
-      if (!client) return;
-
-      const payload = {
-        mode: document.getElementById("modeSelect").value,
-        voice: document.getElementById("voiceSelect").value,
-        duration_seconds: secondsElapsed,
-        summary: document.getElementById("summaryInput").value.trim(),
-        corrections: document.getElementById("correctionsInput").value.trim()
-      };
-
-      const { error } = await client.from("tutor_sessions").insert([payload]);
-      if (error) {
-        logEvent("Failed to save session: " + error.message);
-        return;
-      }
-
-      logEvent("Session saved to Supabase.");
-      await loadSessions();
-    });
-  </script>
-</body>
-</html>
+      audioProcessor.onaudioprocess = (event
